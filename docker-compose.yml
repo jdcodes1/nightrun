@@ -1,0 +1,47 @@
+version: "3.9"
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: nightrun
+      POSTGRES_PASSWORD: nightrun
+      POSTGRES_DB: nightrun
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nightrun"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://nightrun:nightrun@db:5432/nightrun
+      DATABASE_URL_SYNC: postgresql://nightrun:nightrun@db:5432/nightrun
+      GIT_WORKSPACE: /tmp/nightrun/workspaces
+      DRY_RUN: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - workspaces:/tmp/nightrun
+
+  dashboard:
+    build: .
+    command: streamlit run nightrun/dashboard/app.py --server.port 8501 --server.address 0.0.0.0
+    ports:
+      - "8501:8501"
+    environment:
+      API_URL: http://api:8000
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  workspaces:
